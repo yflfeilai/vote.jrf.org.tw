@@ -300,13 +300,10 @@ body[data-page="home"] .topbar .brand-title { display: block; }
     translate: 0 -1svh;
   }
   .exhibit-flow .exhibit-orientation .exhibit-hint { margin-top: 12px; }
-  .exhibit-flow .exhibit-view button { font-size: 11.5px; }
   .exhibit-flow .sphere-area { width: calc(100vw - 36px); }
   .exhibit-flow .sphere-position { width: clamp(66px, 27cqw, 106px); }
   .exhibit-flow .exhibit-filter, .exhibit-flow .exhibit-view { top: 77px; }
   .exhibit-flow .exhibit-filter { max-width: 33vw; }
-  .exhibit-flow .exhibit-view { gap: 4px; }
-  .exhibit-flow .exhibit-view button { padding-inline: 8px; }
   #exhibit-filter-toggle { max-width: 100%; gap: 8px; padding-inline: 10px; }
   #exhibit-filter-toggle span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .exhibit-flow .exhibit-matches { top: 132px; }
