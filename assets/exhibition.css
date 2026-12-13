@@ -34,6 +34,9 @@
 }
 .site-skip:focus { transform: none; }
 :focus-visible { outline: 3px solid var(--stamp-foreground); outline-offset: 4px; }
+@media (hover: none) and (pointer: coarse) {
+  :is(#dlgTitle, #exhibit-sphere):focus-visible { outline: none; }
+}
 [hidden] { display: none !important; }
 body[data-page="home"] :is(.topbar, #main, footer) .wrap {
   width: calc(100% - 2 * var(--ex-gutter)); max-width: var(--ex-max);
