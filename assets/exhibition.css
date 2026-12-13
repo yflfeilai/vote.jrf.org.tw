@@ -76,14 +76,11 @@ body[data-page="home"] footer { border-top: 1px solid var(--line); }
   align-items: center; gap: clamp(16px, 3vw, 56px); padding: clamp(36px, 6vh, 80px) 0;
 }
 .exhibit-lead { max-width: 33em; margin: 22px 0 24px; color: var(--muted); font-size: clamp(16px, 1.4vw, 22px); }
-.exhibit-action {
+.exhibit-scroll-cue {
   display: inline-flex; justify-content: space-between; align-items: center; gap: 24px;
   background: var(--ex-accent); color: var(--ex-accent-ink); padding: 11px 16px;
-  min-height: 48px; border-radius: 3px; font-weight: 700; text-decoration: none;
-  transition: translate .2s ease, filter .2s ease;
+  margin: 0; min-height: 48px; border-radius: 3px; font-weight: 700;
 }
-.exhibit-action:hover { translate: 0 -2px; filter: brightness(.92); }
-.exhibit-action:active { translate: 0 1px; }
 .exhibit-cover {
   align-self: center; position: relative; isolation: isolate; width: 100%; aspect-ratio: 1.15;
   max-height: 570px;
