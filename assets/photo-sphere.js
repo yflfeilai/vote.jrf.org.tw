@@ -1,9 +1,10 @@
 /* Project 3D photo positions onto native buttons, keeping each event keyboard accessible. */
 
 const openingPhotos = new Map([
-  ["1", [-.25, -.30, .82]], ["6", [.27, -.27, .91]], ["8", [-.34, -.01, 1.12]],
-  ["10", [.32, -.01, 1.18]], ["17", [-.02, .13, 1.54]], ["25", [-.35, .27, .78]],
-  ["27", [.25, .29, 1.03]]
+  ["1", [-.25, -.30, .82, .51, 17000]], ["6", [.27, -.27, .91, .73, 19700]],
+  ["8", [-.34, -.01, 1.12, .64, 18500]], ["10", [.32, -.01, 1.18, .83, 21300]],
+  ["17", [-.02, .13, 1.54, 1.27, 15200]], ["25", [-.35, .27, .78, .58, 22600]],
+  ["27", [.25, .29, 1.03, .70, 20400]]
 ]);
 const sphereScale = .9;
 const clamp = value => Math.min(1, Math.max(0, value));
@@ -12,12 +13,19 @@ const ease = (value, start, end) => {
   return t * t * (3 - 2 * t);
 };
 
+function coverLayersOverlap(a, b) {
+  const gap = 10;
+  return Math.abs(a.x - b.x) < a.halfWidth + b.halfWidth + gap &&
+    Math.abs(a.y - b.y) < a.halfHeight + b.halfHeight + gap;
+}
+
 function mount(surface, initialAngles = { pitch: -.12, yaw: .24 }) {
   const photos = [...surface.querySelectorAll(".sphere-position")];
   const ring = surface.querySelector(".sphere-rings");
   const world = surface.closest(".exhibit-journey");
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const touch = matchMedia("(hover: none) and (pointer: coarse)");
+  const coverTimes = new Map();
   const points = photos.map((_, index) => {
     const y = 1 - 2 * (index + .5) / photos.length;
     const radius = Math.sqrt(1 - y * y);
@@ -34,9 +42,37 @@ function mount(surface, initialAngles = { pitch: -.12, yaw: .24 }) {
   let targetPitch = pitch, targetYaw = yaw, radius = 0, frame = 0, drag, suppressClick = false;
   let hoverPitch = 0, hoverYaw = 0;
   let touchTitles = touch.matches, centerPhoto;
+  let lastCoverFrame, coverWidth = 0, coverHeight = 0;
+  let coverOrder = [];
   surface.classList.toggle("touch-titles", touchTitles);
 
-  function draw() {
+  function stackCoverPhotos(layers) {
+    coverOrder = coverOrder.filter(photo => layers.has(photo));
+    for (const [photo, layer] of layers) {
+      if (coverOrder.includes(photo)) continue;
+      const ahead = coverOrder.findIndex(other => layers.get(other).depth > layer.depth);
+      coverOrder.splice(ahead === -1 ? coverOrder.length : ahead, 0, photo);
+    }
+
+    // Swap only adjacent, separated photos so an overlapping pair keeps its
+    // relative order even when a third photo moves between their depths.
+    for (let i = 1; i < coverOrder.length; i++) {
+      const photo = coverOrder[i];
+      const layer = layers.get(photo);
+      let j = i;
+      while (j > 0) {
+        const behind = coverOrder[j - 1];
+        const other = layers.get(behind);
+        if (other.depth <= layer.depth || coverLayersOverlap(other, layer)) break;
+        coverOrder[j] = behind;
+        j--;
+      }
+      coverOrder[j] = photo;
+    }
+    coverOrder.forEach((photo, index) => { photo.style.zIndex = String(310 + index); });
+  }
+
+  function draw(now) {
     frame = 0;
     const easing = motion.matches ? 1 : .22;
     if (motion.matches || surface.inert || surface.hidden) hoverPitch = hoverYaw = 0;
@@ -56,6 +92,10 @@ function mount(surface, initialAngles = { pitch: -.12, yaw: .24 }) {
     const cosX = Math.cos(pitch), sinX = Math.sin(pitch);
     const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
     const showCenterTitle = touchTitles && formation >= .96 && !surface.inert && !surface.hidden;
+    const animateCover = !document.hidden && !motion.matches;
+    const coverStep = animateCover && lastCoverFrame !== undefined ? Math.min(now - lastCoverFrame, 50) : 0;
+    const coverLayers = new Map();
+    let coverMoving = false;
     let frontPhoto, frontDepth = -Infinity;
     points.forEach(([x, y, z], index) => {
       const side = x * cosY + z * sinY;
@@ -64,6 +104,7 @@ function mount(surface, initialAngles = { pitch: -.12, yaw: .24 }) {
       const depth = y * sinX + rotated * cosX;
       const projection = 1 / (1 - depth * .19);
       const photo = photos[index];
+      const cover = openingPhotos.get(photo.dataset.event);
       // The frontmost visible photo projects closest to the center.
       if (showCenterTitle && !photo.inert && depth > frontDepth) {
         frontPhoto = photo;
@@ -76,26 +117,42 @@ function mount(surface, initialAngles = { pitch: -.12, yaw: .24 }) {
       let opacity = .50 + (depth + 1) * .25;
       let turn = side * 8;
       let roll = 0;
-      let order = Math.round((depth + 1) * 100 + 1);
+      const order = Math.round((depth + 1) * 100 + 1);
       if (formation < .96 && opening) {
-        const cover = openingPhotos.get(photo.dataset.event);
         const stagger = ((index * 11) % 19) / 19;
         const direction = index % 2 ? 1 : -1;
         const fromX = direction * (opening.viewportWidth * .66 + stagger * 68);
         const fromY = (stagger - .5) * opening.viewportHeight * 1.35;
+        const departureStart = .46 + stagger * .03;
         const departureEnd = .57 + stagger * .035;
         if (cover && formation < departureEnd) {
           const arrive = ease(formation, .14 + stagger * .14, .26 + stagger * .13);
-          const depart = ease(formation, .46 + stagger * .03, departureEnd);
-          const [offsetX, offsetY, coverScale] = cover;
-          const centerX = opening.x + offsetX * opening.width;
-          const centerY = opening.y + offsetY * opening.height;
+          const depart = ease(formation, departureStart, departureEnd);
+          const [offsetX, offsetY, coverScale, orbitRatio, orbitPeriod] = cover;
+          const orbiting = animateCover && arrive === 1 && formation < departureStart;
+          const elapsed = arrive === 0 ? 0 : (coverTimes.get(photo) || 0) + (orbiting ? coverStep : 0);
+          coverTimes.set(photo, elapsed % orbitPeriod);
+          coverMoving ||= orbiting;
+
+          // Rotate around the cover center on an inclined ellipse. Keep the last
+          // position through departure so the scroll animation can take over.
+          const angle = elapsed / orbitPeriod * 2 * Math.PI;
+          const along = Math.cos(angle), across = Math.sin(angle);
+          const coverDepth = (along * (.5 - stagger) + across * .80) * direction;
+          const perspective = 1 / (1 - coverDepth * .10);
+          const centerX = opening.x + (offsetX * along - offsetY * orbitRatio * across) * opening.width * perspective;
+          const centerY = opening.y + (offsetY * along + offsetX * orbitRatio * across) * opening.height * perspective;
           sceneX = centerX + (1 - arrive) * direction * opening.width * .23 + depart * fromX;
           sceneY = centerY + (1 - arrive) * opening.height * .30 + depart * fromY;
-          scale = coverScale * (opening.compact ? .79 : 1) * (.82 + arrive * .18 + depart * .1);
-          opacity = arrive * (1 - depart);
+          scale = coverScale * (opening.compact ? .79 : 1) * (.82 + arrive * .18 + depart * .1) * (1 + coverDepth * .30);
+          opacity = arrive * (1 - depart) * (.85 + coverDepth * .16);
           turn = 0;
-          order += 210;
+          if (opacity > 0) {
+            coverLayers.set(photo, {
+              x: sceneX, y: sceneY, depth: coverDepth,
+              halfWidth: coverWidth * scale / 2, halfHeight: coverHeight * scale / 2
+            });
+          }
         } else {
           // Let the other photos enter before the opening group has fully cleared.
           const arrivalStart = cover ? departureEnd : .45 + stagger * .09;
@@ -109,20 +166,23 @@ function mount(surface, initialAngles = { pitch: -.12, yaw: .24 }) {
           roll = direction * (1 - t) * 52;
         }
       }
+      if (cover) photo.toggleAttribute("data-opening-photo", coverLayers.has(photo));
       photo.style.transform = `translate3d(${sceneX}px,${sceneY}px,0) translate(-50%,-50%) rotate(${roll}deg) scale(${scale})`;
-      photo.style.zIndex = String(order);
+      if (!coverLayers.has(photo)) photo.style.zIndex = String(order);
       photo.style.setProperty("--depth", opacity.toFixed(2));
       photo.style.setProperty("--photo-turn", `${turn}deg`);
       const tipSide = side < -.35 ? "left" : side > .35 ? "right" : "middle";
       if (photo.dataset.tipSide !== tipSide) photo.dataset.tipSide = tipSide;
     });
+    if (coverLayers.size || coverOrder.length) stackCoverPhotos(coverLayers);
     if (frontPhoto !== centerPhoto) {
       centerPhoto?.removeAttribute("data-center-title");
       frontPhoto?.setAttribute("data-center-title", "");
       centerPhoto = frontPhoto;
     }
     ring.style.setProperty("--bearing", `${-22 + Math.sin(yaw) * 24}deg`);
-    if (Math.abs(desiredPitch - pitch) + Math.abs(desiredYaw - yaw) > .001 || Math.abs(desiredRadius - radius) > .1) schedule();
+    lastCoverFrame = coverMoving ? now : undefined;
+    if (coverMoving || Math.abs(desiredPitch - pitch) + Math.abs(desiredYaw - yaw) > .001 || Math.abs(desiredRadius - radius) > .1) schedule();
   }
 
   function schedule() {
@@ -177,8 +237,9 @@ function mount(surface, initialAngles = { pitch: -.12, yaw: .24 }) {
     ringSize = ring.offsetWidth;
     fullRadius = Math.min(width * .70, height * .78);
     // Leave room for the enlarged foreground tile and its neighbors.
-    const tile = photos[0]?.offsetWidth || 0;
-    topicFit = Math.max(32, Math.min(width / 2 - tile * .76, height / 2 - tile * .48) * .90);
+    coverWidth = photos[0]?.offsetWidth || 0;
+    coverHeight = photos[0]?.offsetHeight || 0;
+    topicFit = Math.max(32, Math.min(width / 2 - coverWidth * .76, height / 2 - coverWidth * .48) * .90);
     if (!radius) radius = fullRadius * sphereScale;
     schedule();
   });
@@ -231,6 +292,10 @@ function mount(surface, initialAngles = { pitch: -.12, yaw: .24 }) {
     schedule();
   });
   listen(surface, "pointerleave", clearHover);
+  listen(document, "visibilitychange", () => {
+    lastCoverFrame = undefined;
+    schedule();
+  });
   listen(motion, "change", clearHover);
   listen(touch, "change", event => setTouchTitles(event.matches));
   listen(window, "pointermove", event => {

@@ -81,6 +81,7 @@ body[data-page="home"] footer { border-top: 1px solid var(--line); }
 }
 .exhibit-hero-start {
   display: inline-flex; justify-content: center; align-items: center; gap: 16px;
+  margin-top: clamp(18px, 3svh, 32px);
   max-inline-size: 100%; padding: 8px 16px;
   color: var(--ex-accent-ink); background: var(--ex-accent); border-color: var(--ex-accent);
   font-size: clamp(16px, 1.35vw, 18px); font-weight: 700; line-height: 1.4;
@@ -222,13 +223,16 @@ body[data-page="home"] footer { border-top: 1px solid var(--line); }
 .sphere-photo:active { scale: 1.1; }
 .sphere-position[data-tip-side="left"] .sphere-title { left: 0; --tip-shift: 0%; }
 .sphere-position[data-tip-side="right"] .sphere-title { left: auto; right: 0; --tip-shift: 0%; }
+/* 標題放不下時以 … 省略，避免在部分手機上直接裁切文字 */
 .sphere-title {
   --tip-shift: -50%;
   opacity: 0; pointer-events: none; position: absolute; top: calc(100% + 5px); left: 50%;
   width: clamp(138px, 24cqw, 215px); padding: 7px 8px; translate: var(--tip-shift) -4px;
   background: var(--ex-pane); color: var(--ink); border: 1px solid var(--line); border-radius: 3px;
   font-size: clamp(11px, 1.7cqw, 13px); line-height: 1.35; text-align: left;
-  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  text-overflow: ellipsis; overflow-wrap: anywhere;
+  max-height: calc(3 * 1.35em + 16px);
   transition: opacity .15s ease, translate .15s ease;
 }
 .sphere-area:not(.touch-titles) .sphere-photo:hover .sphere-title,
@@ -244,7 +248,8 @@ body[data-page="home"] footer { border-top: 1px solid var(--line); }
 .exhibit-picked {
   display: none; flex: none; width: 24px; height: 24px;
 }
-.is-saved > .exhibit-picked, .is-saved > .exhibit-topic-news-thumb > .exhibit-picked { display: block; }
+.is-saved > .exhibit-picked { display: block; }
+.sphere-position[data-opening-photo] .sphere-photo > .sphere-picked { display: none; }
 
 .exhibit-folder {
   display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 5px 10px;
@@ -270,13 +275,77 @@ body[data-page="home"] footer { border-top: 1px solid var(--line); }
 .exhibit-month + .exhibit-month { border-top: 1px solid var(--line); }
 .exhibit-month h3 { margin: 0; font-size: clamp(23px, 3vw, 30px); line-height: 1.25; color: var(--ex-accent); }
 .exhibit-month ul, .folder-items { list-style: none; margin: 0; padding: 0; }
-.exhibit-month li button {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  min-height: 44px; padding: 8px 0; width: 100%; border: 0;
+.exhibit-month-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 6px; }
+.exhibit-month-story { grid-column: 1; min-width: 0; }
+.exhibit-month-title {
+  min-height: 44px; padding: 8px 0; border: 0;
   background: transparent; color: var(--ink); text-align: left; font-weight: 600;
 }
-.exhibit-month li button:hover { text-decoration: underline; text-underline-offset: 4px; }
-.exhibit-month li button.is-saved .exhibit-month-arrow { display: none; }
+.exhibit-month-title:hover { text-decoration: underline; text-underline-offset: 4px; }
+.exhibit-month-photo-open, .exhibit-month-meta, .exhibit-month-review { display: none; }
+.exhibit-month-pick {
+  grid-column: 2; display: grid; place-items: center;
+  min-width: 44px; min-height: 44px; padding: 4px; border: 0;
+  background: transparent; color: var(--vote-stamp-red);
+}
+.exhibit-month-ring {
+  position: relative; display: grid; place-items: center; width: 30px; aspect-ratio: 1;
+  border: 2px dashed currentColor; border-radius: 50%;
+}
+.exhibit-month-ring .stamp-svg {
+  color: inherit; visibility: hidden;
+}
+.exhibit-month-pick[aria-pressed="true"] .exhibit-month-ring { border-color: transparent; }
+.exhibit-month-pick[aria-pressed="true"] .stamp-svg { visibility: visible; }
+:root[data-theme="dark"] .exhibit-month-pick {
+  color: color-mix(in srgb, var(--vote-stamp-red), var(--ink) 56%);
+}
+.exhibit-month-pick:disabled { cursor: default; }
+.exhibit-month-pick:disabled[aria-pressed="false"] { opacity: .45; }
+@media (width > 700px) {
+  .exhibit-month > h3 { position: sticky; top: calc(84px + env(safe-area-inset-top, 0px)); align-self: start; }
+  .exhibit-flow .exhibit-month > h3 { top: 12px; }
+  .exhibit-month-item {
+    grid-template-columns: clamp(72px, 12vw, 172px) minmax(0, 1fr) auto;
+    grid-template-rows: minmax(0, 1fr); block-size: 11.5rem;
+    gap: clamp(8px, 1.4vw, 20px); margin-block-end: 12px;
+    border: 1px solid var(--line); border-radius: 4px; background: var(--surface);
+  }
+  .exhibit-month-photo-open {
+    display: block; grid-column: 1; width: 100%; height: 100%;
+    padding: 0; border: 0; border-radius: 3px 0 0 3px; background: transparent;
+  }
+  .exhibit-month-photo { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+  .exhibit-month-story {
+    grid-column: 2; align-self: stretch; display: flex; flex-direction: column; align-items: flex-start;
+    padding: 10px 0;
+  }
+  .exhibit-month-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+  .exhibit-month-meta time { color: var(--muted); font-size: 13px; white-space: nowrap; }
+  .exhibit-month-title { font-size: clamp(16px, 1.55vw, 21px); line-height: 1.45; }
+  .exhibit-month-title > span {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3;
+    overflow: hidden; overflow-wrap: anywhere;
+  }
+  .exhibit-month-review {
+    display: inline-flex; flex: none; margin-block-start: auto; min-height: 40px;
+    padding-inline: 12px; border-radius: 4px; line-height: 1.35;
+    background: var(--ex-accent); color: var(--ex-accent-ink);
+  }
+  .exhibit-month-review:hover { background: color-mix(in srgb, var(--ex-accent) 85%, var(--ink)); }
+  .exhibit-month-pick {
+    grid-column: 3; align-self: stretch; align-items: start;
+    padding-block-start: 12px; padding-inline: clamp(7px, 1.25vw, 18px);
+    border-left: 2px dashed var(--line);
+  }
+  .exhibit-month-pick[aria-pressed="true"] { background: var(--stamp-soft); border-color: currentColor; }
+  .exhibit-month-ring { width: clamp(34px, 3.25vw, 48px); }
+}
+@media (700px < width <= 1000px) {
+  .exhibit-month-item { block-size: 15rem; }
+  .exhibit-month-meta { gap: 3px 6px; line-height: 1.35; }
+  .exhibit-month-meta .tag { padding: 1px 6px; font-size: 12px; }
+}
 .exhibit-topics { padding: 24px clamp(16px, 4vw, 40px) 32px; }
 .exhibit-topic-wall { container: topic-wall / inline-size; max-inline-size: 42rem; margin-inline: auto; }
 .exhibit-topics-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 20px; margin-bottom: 18px; }
@@ -327,25 +396,8 @@ body[data-page="home"] footer { border-top: 1px solid var(--line); }
 .exhibit-topic-back:hover { border-color: var(--ex-accent); }
 .exhibit-topic-news-head h4 { margin: 0; font-size: clamp(20px, 2.4vw, 30px); }
 .exhibit-topic-news-head h4:focus { outline: none; }
-.exhibit-topic-news-grid { display: grid; grid-template-columns: 1fr; gap: 22px; }
-.exhibit-topic-news-item {
-  display: flex; align-items: flex-start; gap: clamp(14px, 2.5vw, 24px);
-  width: 100%; padding: 0; border: 0; background: transparent; color: var(--ink);
-  text-align: left; cursor: pointer; font: inherit;
-}
-.exhibit-topic-news-thumb { display: block; flex: none; width: clamp(132px, 26%, 224px); aspect-ratio: 3 / 2; position: relative; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-.exhibit-topic-news-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.exhibit-topic-news-meta { display: grid; gap: 4px; min-width: 0; padding-top: 2px; }
-.exhibit-topic-news-date { font-size: 14px; font-weight: 700; color: var(--stamp-foreground); }
-.exhibit-topic-news-title {
-  font-size: clamp(19px, 2.2vw, 25px); font-weight: 700; line-height: 1.45;
-  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
-}
-.exhibit-topic-news-summary {
-  font-size: clamp(15px, 1.5vw, 17.5px); line-height: 1.6; color: var(--muted);
-  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
-}
-.exhibit-topic-news-item:hover .exhibit-topic-news-title { text-decoration: underline; text-underline-offset: 3px; }
+/* 主題新聞沿用月份清單形式（.exhibit-month / .exhibit-month-item），不另設卡片樣式 */
+.exhibit-topic-news-section .exhibit-month:first-child { padding-top: 0; }
 .folder-summary, .email-error { color: var(--stamp-foreground); }
 .email-error:empty { display: none; }
 .folder-items li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
@@ -360,6 +412,49 @@ body[data-page="home"] footer { border-top: 1px solid var(--line); }
   color: var(--stamp-foreground); background: transparent; font-weight: 700;
 }
 .folder-remove { flex: none; min-inline-size: 52px; padding: 4px 9px; }
+dialog:has(.detail-sticky-header) > .dlg-close { display: none; }
+.detail-sticky-header {
+  position: sticky; top: 0; z-index: 2;
+  display: flex; align-items: flex-start; gap: clamp(8px, 2vw, 14px);
+  margin: -28px -26px 22px; padding: 14px clamp(12px, 3vw, 26px);
+  background: var(--surface); border-bottom: 1px solid var(--line);
+}
+.detail-sticky-header .d-title {
+  flex: 1; min-width: 0; align-self: center; overflow-wrap: anywhere;
+  margin: 0 !important; font-size: clamp(17px, 3.5vw, 24px) !important; line-height: 1.35 !important;
+}
+.detail-sticky-header .detail-sticky-close {
+  position: static; flex: none; width: 44px; height: 44px; color: var(--ink);
+}
+.detail-sticky-header + .d-meta + .d-pic { margin-top: 16px; }
+.detail-pick-ring {
+  position: relative; flex: none; width: clamp(54px, 8vw, 64px); aspect-ratio: 1; padding: 0;
+  border: 2px dashed currentColor; border-radius: 50%;
+  color: var(--vote-stamp-red); background: var(--surface);
+}
+:root[data-theme="dark"] .detail-pick-ring {
+  color: color-mix(in srgb, var(--vote-stamp-red), var(--ink) 56%);
+}
+.detail-pick-ring .stamp-svg {
+  color: inherit; visibility: hidden;
+}
+:is(.exhibit-month-ring, .detail-pick-ring, .ev-pick .ring) > .stamp-svg {
+  position: absolute; top: 50%; left: 50%; translate: -50% -50%;
+  /* Compensate for the artwork's inset and the 2px border on each side. */
+  width: calc(110% + 5px); max-width: none; height: auto; pointer-events: none;
+}
+.detail-pick-ring[aria-pressed="true"] { border-color: transparent; }
+.detail-pick-ring[aria-pressed="true"] .stamp-svg { visibility: visible; }
+@media (prefers-reduced-motion: no-preference) {
+  .is-stamping[aria-pressed="true"] .stamp-svg,
+  .detail-pick-stamp.is-stamping .stamp-svg { animation: detail-pick-imprint .34s ease-out both; }
+}
+@keyframes detail-pick-imprint {
+  from { transform: translateY(-12px) rotate(-13deg) scale(1.55); opacity: 0; }
+  58% { transform: rotate(2deg) scale(.93); opacity: 1; }
+  79% { transform: rotate(-1deg) scale(1.04); }
+  to { opacity: 1; }
+}
 .detail-pick-action { position: relative; display: inline-flex; }
 .detail-pick-stamp {
   position: absolute; inset: -18px -12px auto auto; z-index: 1;
@@ -368,9 +463,6 @@ body[data-page="home"] footer { border-top: 1px solid var(--line); }
 .detail-pick-stamp .stamp-svg { display: block; width: 100%; color: var(--vote-stamp-red); }
 :root[data-theme="dark"] .detail-pick-stamp .stamp-svg {
   color: color-mix(in srgb, var(--vote-stamp-red), var(--ink) 48%);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .detail-pick-stamp { animation: thump .35s cubic-bezier(.2, 1.8, .4, 1) both; }
 }
 body[data-page="home"] dialog[open] { animation: exhibit-dialog .25s ease-out both; }
 .exhibit-result { padding: clamp(32px, 6vw, 82px) 0 0; }
@@ -452,9 +544,6 @@ body[data-page="home"] dialog[open] { animation: exhibit-dialog .25s ease-out bo
   .sphere-title { width: 138px; }
   .exhibit-folder { margin-right: 8px; bottom: 9px; }
   .exhibit-months { padding-inline: 12px; }
-  .exhibit-topic-news-thumb { width: 118px; }
-  .exhibit-topic-news-title { font-size: 19px; }
-  .exhibit-topic-news-summary { font-size: 15px; -webkit-line-clamp: 2; }
   .exhibit-month { grid-template-columns: 55px 1fr; }
   .exhibit-links { grid-template-columns: 1fr; gap: 4px; }
   .result-feature { grid-template-columns: minmax(0, 1fr); }

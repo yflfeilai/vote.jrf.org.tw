@@ -1,4 +1,4 @@
-import { $, esc, STAMP, toast } from "./ui.js";
+import { $, esc, STAMP } from "./ui.js";
 import { renderChrome } from "./shell.js";
 import { openDialog } from "./dialog.js";
 import { firstKey, monthLabel } from "./event-dates.js";
@@ -20,7 +20,8 @@ export function createSite({ config, data, media, tags, now }) {
   const ballot = createBallot(config, yearData, byCode, now);
   const selection = ballot.state;
   const eventMarkup = createEventMarkup(config.devPreview, media, catalog);
-  const review = createReview({ year: YEAR, maxPicks: config.maxPicks, closed: ballot.closed, state: selection, catalog, eventMarkup, tags });
+  const pickRange = `${ballot.minPicks}～${ballot.maxPicks}`;
+  const review = createReview({ year: YEAR, pickRange, closed: ballot.closed, state: selection, catalog, eventMarkup, tags });
   const tray = createTray(ballot, byCode);
   let currentPage = "home";
   let exhibit, exhibitState;
@@ -31,7 +32,7 @@ export function createSite({ config, data, media, tags, now }) {
     onBack: () => exhibit ? openFolder() : $("#dlg").close(),
     onSent() {
       if (!exhibit) return go("result");
-      exhibit.refresh(selection.picks, selection.sent);
+      exhibit.refresh(selection.picks, selection.sent, ballot.editable);
       results.render(true);
       results.scrollToResult();
     }
@@ -93,7 +94,8 @@ export function createSite({ config, data, media, tags, now }) {
     $("#tray").classList.add("hide");
     $("#tray").inert = true;
     pages[currentPage](params);
-    window.scrollTo(0, fromHistory && currentPage === "home" ? history.state?.scroll || 0 : 0);
+    if (exhibit && fromHistory && history.state?.scroll) exhibit.restore(history.state.scroll);
+    else window.scrollTo(0, 0);
     if (currentPage === "home" && location.hash === "#exhibition") requestAnimationFrame(() => exhibit?.jump(true));
   }
 
@@ -155,33 +157,31 @@ export function createSite({ config, data, media, tags, now }) {
       return;
     }
     const u = ev.target.closest("[data-unpick]"); if (u) return togglePick(u.dataset.unpick);
-    const p = ev.target.closest("[data-pick]"); if (p) return togglePick(p.dataset.pick);
+    const p = ev.target.closest("[data-pick]"); if (p) return togglePick(p.dataset.pick, p);
     const o = ev.target.closest("[data-open]"); if (o) return openDetail(o.dataset.open, o.dataset.year, o);
     const f = ev.target.closest("[data-f]"); if (f) review.toggleFilter(f.dataset.f, f.closest("[data-event-code]")?.dataset.eventCode);
   }
 
   function pageHome() {
     main(gallery.markup({
-      events, tags: rankedTags, year: YEAR, announce: config.announce, max: config.maxPicks,
-      esc, firstKey, monthLabel: date => monthLabel(date, YEAR), stamp: STAMP, tagClass, tagsOf
+      events, tags: rankedTags, year: YEAR, announce: config.announce, pickRange,
+      esc, firstKey, monthLabel: date => monthLabel(date, YEAR), stamp: STAMP, tagsHTML: eventMarkup.tagsHTML, tagClass, tagsOf
     }));
     exhibit = gallery.mount($("#main"), {
       events, tagsOf,
       onReturnToDetail: code => openDetail(code, undefined, undefined, { backToAll: true })
     }, exhibitState);
-    exhibit.refresh(selection.picks, selection.sent);
+    exhibit.refresh(selection.picks, selection.sent, ballot.editable);
     if (selection.sent) results.render(true);
   }
 
-  function togglePick(code) {
+  function togglePick(code, source) {
     if (!ballot.editable) return;
-    if (currentPage === "review" && !selection.picks.includes(code) && selection.picks.length >= tray.layout().capacity) {
-      return toast("圈選清單的兩列已滿，請先取消部分事件再新增");
-    }
     ballot.toggle(code);
     review.updatePick(code);
     if (currentPage === "review") tray.render();
-    exhibit?.refresh(selection.picks, selection.sent);
+    exhibit?.refresh(selection.picks, selection.sent, ballot.editable);
+    source?.classList.toggle("is-stamping", selection.picks.includes(code));
   }
 
   function start() {
@@ -194,6 +194,11 @@ export function createSite({ config, data, media, tags, now }) {
     $("#submitBtn").onclick = confirmList;
     document.addEventListener("click", navigateOnClick);
     document.addEventListener("click", handleAction);
+    document.addEventListener("animationend", event => {
+      if (event.animationName === "detail-pick-imprint") {
+        event.target.closest("button.is-stamping")?.classList.remove("is-stamping");
+      }
+    });
     window.addEventListener("popstate", event => {
       const { page, params } = event.state || {};
       go(page || pageFromHash(), params, true);

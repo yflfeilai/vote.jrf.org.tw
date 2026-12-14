@@ -1,19 +1,45 @@
 import { mount as mountSphere } from "./photo-sphere.js";
 import { mount as mountJourney } from "./exhibition-journey.js";
+import { fmtD } from "./site/event-dates.js";
 
 const thumb = event => event.image?.replace(/(images\/\d+\/)(\d+)(\.png)$/i, "$1thumbs/$2.jpg");
 const folderIcon = '<svg viewBox="0 0 48 42" fill="none" aria-hidden="true"><path class="folder-back" d="M3 12V5h16l6 6h20v7H3Z"/><path class="folder-front" d="M3 15h42v23H3z"/><path d="M8 23h14" stroke="currentColor" stroke-width="2"/></svg>';
 const arrow = '<span aria-hidden="true">↗</span>';
 const dropdownChevron = '<svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
-function markup({ events, tags, year, announce, max, esc, firstKey, monthLabel, stamp, tagClass = () => "", tagsOf = e => e.tags || [] }) {
-  const months = new Map();
-  for (const event of events) {
-    const month = monthLabel(firstKey(event));
-    if (!months.has(month)) months.set(month, []);
-    months.get(month).push(event);
-  }
+function markup({ events, tags, year, announce, pickRange, esc, firstKey, monthLabel, stamp, tagsHTML, tagClass = () => "", tagsOf = e => e.tags || [] }) {
+  const groupByMonth = list => {
+    const grouped = new Map();
+    for (const event of list) {
+      const month = monthLabel(firstKey(event));
+      if (!grouped.has(month)) grouped.set(month, []);
+      grouped.get(month).push(event);
+    }
+    return grouped;
+  };
   const topicEntries = new Map(tags.map(tag => [tag, events.filter(event => tagsOf(event).includes(tag))]));
+
+  function monthItem(event) {
+    const date = firstKey(event);
+    const photo = thumb(event);
+    return `<li class="exhibit-month-item">
+      ${photo ? `<button type="button" class="exhibit-month-photo-open" data-open="${esc(event.code)}" aria-label="開啟新聞：${esc(event.title)}">
+        <img class="exhibit-month-photo" src="${esc(photo)}" alt="" width="420" height="280" loading="lazy" decoding="async">
+      </button>` : ""}
+      <div class="exhibit-month-story">
+        <div class="exhibit-month-meta">${tagsHTML(event)}<time datetime="${esc(date.replaceAll("/", "-"))}">${fmtD(date)}</time></div>
+        <button type="button" class="exhibit-month-title" data-open="${esc(event.code)}"><span>${esc(event.title)}</span></button>
+        <button type="button" class="btn btn-small exhibit-month-review" data-open="${esc(event.code)}" aria-label="看完整回顧：${esc(event.title)}">看完整回顧</button>
+      </div>
+      <button type="button" class="exhibit-month-pick" data-pick="${esc(event.code)}" aria-pressed="false" aria-label="圈選：${esc(event.title)}">
+        <span class="exhibit-month-ring">${stamp()}</span>
+      </button>
+    </li>`;
+  }
+
+  /* 依月份與依主題共用同一種分月清單形式 */
+  const monthSections = list => [...groupByMonth(list)].map(([month, entries]) => `<section class="exhibit-month"><h3>${esc(month)}</h3><ul>${entries.map(monthItem).join("")}</ul></section>`).join("");
+
   return `
     <div class="exhibit-journey" data-sc-act="pin" data-sc-span="3.65">
       <div class="exhibit-stage" data-sc-stage>
@@ -21,23 +47,23 @@ function markup({ events, tags, year, announce, max, esc, firstKey, monthLabel, 
         <section class="exhibit-curtain" aria-labelledby="exhibit-title">
           <div class="wrap">
             <h1 id="exhibit-title">年度司法 <span>大事紀</span></h1>
-            <p><span>${year}</span> 發生哪些司法大事？<br>馬上選出你心中的年度司法新聞！</p>
+            <p>新聞會過去，但重要的事不該被遺忘。</p>
           </div>
+          <span class="exhibit-scroll-cue" aria-hidden="true"><span></span><span></span></span>
         </section>
     <section class="exhibit-hero" aria-labelledby="exhibit-callout">
       <div class="wrap">
         <div class="exhibit-hero-grid">
           <div class="exhibit-intro">
-            <h2 class="exhibit-callout" id="exhibit-callout"><span>新聞會過去，</span><span>但重要的事</span><span class="exhibit-title-underline">不該被遺忘</span></h2>
-            <p class="exhibit-lead">${events.length} 個司法新聞，${max} 個你的選擇。<br>一起回顧這一年讓我們在乎的事，<br>讓改變可以持續發生。</p>
-            <a class="btn exhibit-hero-start" href="#exhibition" data-exhibit-jump>開始回顧與票選 <span aria-hidden="true">↓</span></a>
+            <h2 class="exhibit-callout" id="exhibit-callout"><span>2026 發生哪些司法大事？</span><span class="exhibit-callout-sub">選出你心中的<span class="exhibit-title-underline">年度司法新聞</span></span></h2>
+            <a class="btn exhibit-hero-start" href="#exhibition" data-exhibit-jump>開始回顧與圈選 <span aria-hidden="true">↓</span></a>
           </div>
           <div class="exhibit-cover" aria-hidden="true"><div class="cover-reticle"></div></div>
         </div>
         <ol class="exhibit-guide" role="list" aria-label="票選方式">
-          <li><span class="exhibit-guide-number" aria-hidden="true">1</span><div><b>回顧</b><p>瀏覽今年的司法大事，想知道更多就點開完整版。</p></div></li>
-          <li><span class="exhibit-guide-number" aria-hidden="true">2</span><div><b>圈選</b><p>把覺得重要的事件加入候選清單，送出前選定 ${max} 件。</p></div></li>
-          <li><span class="exhibit-guide-number" aria-hidden="true">3</span><div><b>分享結果</b><p>儲存你的專屬圖卡並分享出去，讓更多人來投票</p></div></li>
+          <li><span class="exhibit-guide-number" aria-hidden="true">1</span><div><b>回顧</b><p>瀏覽今年的司法大事</p></div></li>
+          <li><span class="exhibit-guide-number" aria-hidden="true">2</span><div><b>圈選</b><p>選出你在乎的事件</p></div></li>
+          <li><span class="exhibit-guide-number" aria-hidden="true">3</span><div><b>分享</b><p>將你的專屬圖卡分享出去</p></div></li>
         </ol>
       </div>
     </section>
@@ -75,8 +101,7 @@ function markup({ events, tags, year, announce, max, esc, firstKey, monthLabel, 
             </button></div>`).join("")}
           </div>
           <div class="exhibit-months" id="exhibit-months" hidden>
-            ${[...months].map(([month, entries]) => `<section class="exhibit-month"><h3>${esc(month)}</h3><ul>${entries.map(event =>
-              `<li data-event="${esc(event.code)}"><button type="button" data-open="${esc(event.code)}">${esc(event.title)}<span class="exhibit-month-arrow" aria-hidden="true">↗</span>${stamp("exhibit-picked")}</button></li>`).join("")}</ul></section>`).join("")}
+            ${monthSections(events)}
           </div>
           <div class="exhibit-topics" id="exhibit-topics" hidden>
             <div class="exhibit-topic-wall" data-topic-wall>
@@ -90,8 +115,7 @@ function markup({ events, tags, year, announce, max, esc, firstKey, monthLabel, 
                 <button type="button" class="exhibit-topic-back" data-topic-back>← 返回主題列表</button>
                 <h4 tabindex="-1" data-topic-news-title></h4>
               </div>
-              ${tags.map(tag => `<section class="exhibit-topic-news-section" data-topic-section="${esc(tag)}" hidden><div class="exhibit-topic-news-grid">${topicEntries.get(tag).map(event =>
-                `<button type="button" class="exhibit-topic-news-item" data-open="${esc(event.code)}" aria-label="${esc(event.title)}"><span class="exhibit-topic-news-thumb"><img src="${esc(thumb(event))}" alt="" width="420" height="280" decoding="async" loading="lazy">${stamp("exhibit-picked sphere-picked")}</span><span class="exhibit-topic-news-meta"><span class="exhibit-topic-news-date">${esc(monthLabel(firstKey(event)))}</span><span class="exhibit-topic-news-title">${esc(event.title)}</span><span class="exhibit-topic-news-summary">${esc(event.summary || "")}</span></span></button>`).join("")}</div></section>`).join("")}
+              ${tags.map(tag => `<section class="exhibit-topic-news-section" data-topic-section="${esc(tag)}" hidden>${monthSections(topicEntries.get(tag))}</section>`).join("")}
             </div>
           </div>
           <button type="button" class="exhibit-folder" data-exhibit-folder aria-haspopup="dialog">
@@ -139,6 +163,8 @@ function mount(root, { events, tagsOf, onReturnToDetail }, previous = {}) {
   /* 主題篩選只作用於新聞球；依月份瀏覽一律顯示全部新聞 */
   const tiles = [...gallery.querySelectorAll(".sphere-position[data-event]")];
   const picked = [...gallery.querySelectorAll("[data-open]")];
+  const pickButtons = [...gallery.querySelectorAll("[data-pick]")];
+  const titles = new Map(events.map(event => [event.code, event.title]));
   const sphere = mountSphere(area, previous.angles);
   let ready = true;
   const listeners = new AbortController();
@@ -203,7 +229,7 @@ function mount(root, { events, tagsOf, onReturnToDetail }, previous = {}) {
     topicNewsTitle.focus({ preventScroll: true });
   }
 
-  /* 主題檢視的空白處退回：新聞牆 → 主題牆；三種檢視各自為最上層，不互退 */
+  /* 主題檢視的空白處退回：新聞牆 → 主題牆（清單卡片表面除外）；三種檢視各自為最上層，不互退 */
   function backFromTopics() {
     if (topicLevel === "news") showTopicsWall();
     else setTagsOpen(false);
@@ -332,9 +358,9 @@ function mount(root, { events, tagsOf, onReturnToDetail }, previous = {}) {
       showTopicsWall(true);
       return;
     }
-    if (view === "topics" && gallery.contains(event.target) && !event.target.closest("button, .exhibit-filter")) {
+    if (view === "topics" && gallery.contains(event.target) && !event.target.closest("button, .exhibit-filter, .exhibit-month-item")) {
       backFromTopics();
-    } else if (gallery.contains(event.target) && !event.target.closest("button, .exhibit-months, .exhibit-filter")) {
+    } else if (gallery.contains(event.target) && !event.target.closest("button, .exhibit-months, .exhibit-filter, .exhibit-month-item")) {
       if (returnCode && lockedTag !== allTopics && onReturnToDetail) {
         const code = returnCode;
         returnCode = null;
@@ -368,8 +394,9 @@ function mount(root, { events, tagsOf, onReturnToDetail }, previous = {}) {
     enterTopic,
     clearReturn: () => { returnCode = null; },
     jump: journey.jump,
+    restore: journey.restore,
     refreshLayout: journey.refresh,
-    refresh(picks, sent) {
+    refresh(picks, sent, editable) {
       if (pickCount !== undefined && picks.length !== pickCount) {
         const status = root.querySelector("[data-exhibit-selection]");
         status.textContent = `資料夾已有 ${picks.length} 件事件`;
@@ -383,6 +410,13 @@ function mount(root, { events, tagsOf, onReturnToDetail }, previous = {}) {
         button.classList.toggle("is-saved", saved);
         if (saved) button.setAttribute("aria-description", "已收藏");
         else button.removeAttribute("aria-description");
+      });
+      pickButtons.forEach(button => {
+        const code = button.dataset.pick;
+        const saved = picks.includes(code);
+        button.disabled = !editable;
+        button.setAttribute("aria-pressed", String(saved));
+        button.setAttribute("aria-label", `${saved ? "取消圈選" : "圈選"}：${titles.get(code)}`);
       });
     },
     file(event, source) {

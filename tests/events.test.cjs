@@ -4,11 +4,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { setBrowserGlobals } = require('./browser-globals.cjs');
 const root = path.join(__dirname, '..');
-let createSite, createTimelineImages, configuration, records, topics;
+let createSite, createTimelineImages, configuration, records, topics, exhibitMarkup, firstKeyOf, monthLabelOf;
 before(async () => {
-  [{ createSite }, { createTimelineImages }, { config: configuration }, records, topics] = await Promise.all([
+  [{ createSite }, { createTimelineImages }, { config: configuration }, records, topics, { markup: exhibitMarkup }, { firstKey: firstKeyOf, monthLabel: monthLabelOf }] = await Promise.all([
     import('../assets/site/navigation.js'), import('../assets/site/review.js'),
-    import('../assets/config.js'), import('../data/events.js'), import('../assets/event-topics.js')
+    import('../assets/config.js'), import('../data/events.js'), import('../assets/event-topics.js'),
+    import('../assets/exhibition.js'), import('../assets/site/event-dates.js')
   ]);
 });
 const escape = text => String(text).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
@@ -310,33 +311,36 @@ test('missing news URLs, image credits, images and full reviews use supported fa
   assert.ok(html.includes('<p>以摘要作為回顧</p>'));
 });
 
-test('tray shrinks circles into two rows and rejects new picks at its visible capacity', () => {
+test('review tray accepts every pick and enables submission only for one through seven', () => {
   const { test: app, element, events } = setup();
   element('#traySlots').clientWidth = 208;
   app.go('review');
   const normal = app.trayLayout();
   assert.equal(normal.columns, 4);
   assert.equal(normal.size, 42);
-  assert.equal(normal.capacity, 10);
-  for (const event of events.slice(0, 10)) app.togglePick(event.code);
+  assert.equal(element('#submitBtn').disabled, true);
+  app.togglePick(events[0].code);
+  assert.equal(element('#submitBtn').disabled, false);
+  for (const event of events.slice(1, 7)) app.togglePick(event.code);
+  assert.equal(element('#submitBtn').disabled, false);
+  app.togglePick(events[7].code);
+  assert.equal(element('#submitBtn').disabled, true);
+  for (const event of events.slice(8)) app.togglePick(event.code);
   const compact = app.trayLayout();
   assert.equal(compact.size, 32);
   assert.equal(compact.columns, 5);
-  assert.equal(Math.ceil(app.st.picks.length / compact.columns), 2);
-  assert.match(element('#trayText').innerHTML, /已圈 <span class="tray-number">10<\/span> 件/);
-  app.togglePick(events[10].code);
-  assert.equal(app.st.picks.length, 10);
-  assert.match(element('#toast').textContent, /兩列已滿/);
-  app.togglePick(events[0].code);
-  app.togglePick(events[10].code);
-  assert.equal(app.st.picks.length, 10);
-  assert.ok(app.st.picks.includes(events[10].code));
-  // A smaller window keeps existing picks and still fits them into two rows.
+  assert.equal(compact.scrollable, true);
+  assert.equal(app.st.picks.length, events.length);
+  assert.equal((element('#traySlots').innerHTML.match(/data-unpick=/g) || []).length, events.length);
+  assert.match(element('#trayText').innerHTML, /請取消 .*21.* 件再送出/);
   element('#traySlots').clientWidth = 100;
   app.renderTray();
-  assert.equal(app.st.picks.length, 10);
-  assert.equal(app.trayLayout().columns, 5);
-  assert.ok(app.trayLayout().size < 32);
+  assert.equal(app.st.picks.length, events.length);
+  assert.equal(app.trayLayout().columns, 2);
+  assert.equal(app.trayLayout().size, 32);
+  for (const event of events.slice(7)) app.togglePick(event.code);
+  assert.equal(app.st.picks.length, 7);
+  assert.equal(element('#submitBtn').disabled, false);
 });
 
 test('updated topic membership gives filters and event tags matching color families', () => {
@@ -462,6 +466,40 @@ test('card tag filtering keeps event 5 below the sticky header when enabling and
   assert.equal(scrolls.length, 2);
   app.toggleFilter(event.tags[0]);
   assert.equal(scrolls.length, 2, 'toolbar filtering does not anchor to an event');
+});
+
+test('topic news uses the same month-list form as month browsing', () => {
+  const { events, JRF_CONFIG, JRF_TAGS } = setup();
+  const html = exhibitMarkup({
+    events, tags: JRF_TAGS, year: JRF_CONFIG.year, announce: '公布日', pickRange: '1～7',
+    esc: escape, firstKey: firstKeyOf, monthLabel: date => monthLabelOf(date, JRF_CONFIG.year),
+    stamp: () => '<svg class="stamp-svg"></svg>', tagsHTML: () => '', tagClass: () => '', tagsOf: event => event.tags
+  });
+  assert.ok(!html.includes('exhibit-topic-news-item'));
+  assert.ok(!html.includes('exhibit-topic-news-summary'));
+  const totalPicks = JRF_TAGS.reduce((n, tag) => n + events.filter(event => event.tags.includes(tag)).length, 0);
+  assert.equal((html.match(/data-pick="/g) || []).length, events.length + totalPicks);
+  const markers = [...html.matchAll(/data-topic-section="([^"]+)"/g)];
+  assert.equal(markers.length, JRF_TAGS.length);
+  markers.forEach((marker, index) => {
+    const tag = JRF_TAGS[index];
+    const end = index + 1 < markers.length ? markers[index + 1].index : html.indexOf('class="exhibit-folder"');
+    const section = html.slice(marker.index, end);
+    const matching = events.filter(event => event.tags.includes(tag));
+    assert.equal((section.match(/class="exhibit-month-item"/g) || []).length, matching.length, tag);
+    assert.equal((section.match(/exhibit-month-photo-open/g) || []).length, matching.filter(event => event.image).length, tag);
+    assert.deepEqual(
+      [...section.matchAll(/data-pick="(\d+)"/g)].map(match => match[1]).sort((a, b) => a - b),
+      matching.map(event => event.code).sort((a, b) => a - b), tag);
+    assert.deepEqual(
+      [...section.matchAll(/<h3>([^<]+)<\/h3>/g)].map(match => match[1]),
+      [...new Set(matching.map(event => monthLabelOf(firstKeyOf(event), JRF_CONFIG.year)))], tag);
+    for (const event of matching) {
+      assert.ok(section.includes(`data-open="${event.code}"`), tag);
+      assert.ok(section.includes('看完整回顧'), tag);
+      assert.ok(!section.includes(escape(event.summary)), tag);
+    }
+  });
 });
 
 test('repeat cards show the current news headline and open their event without a separate review button or image credit', () => {
