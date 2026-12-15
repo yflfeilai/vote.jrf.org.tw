@@ -62,7 +62,7 @@ function markup({ events, tags, year, announce, pickRange, esc, firstKey, monthL
         </div>
         <ol class="exhibit-guide" role="list" aria-label="票選方式">
           <li><span class="exhibit-guide-number" aria-hidden="true">1</span><div><b>回顧</b><p>瀏覽今年的司法大事</p></div></li>
-          <li><span class="exhibit-guide-number" aria-hidden="true">2</span><div><b>圈選</b><p>選出你在乎的事件</p></div></li>
+          <li><span class="exhibit-guide-number" aria-hidden="true">2</span><div><b>圈選</b><p>選出你在乎的 7 則事件</p></div></li>
           <li><span class="exhibit-guide-number" aria-hidden="true">3</span><div><b>分享</b><p>將你的專屬圖卡分享出去</p></div></li>
         </ol>
       </div>
@@ -97,8 +97,8 @@ function markup({ events, tags, year, announce, pickRange, esc, firstKey, monthL
             ${events.map(event => `<div class="sphere-position" data-event="${esc(event.code)}"><button type="button" class="sphere-photo" data-open="${esc(event.code)}" aria-label="${esc(event.title)}">
               <img src="${esc(thumb(event))}" alt="" width="420" height="280" decoding="async">
               ${stamp("exhibit-picked sphere-picked")}
-              <span class="sphere-title" aria-hidden="true">${esc(event.title)}</span>
             </button></div>`).join("")}
+            <span class="sphere-title" aria-hidden="true" hidden></span>
           </div>
           <div class="exhibit-months" id="exhibit-months" hidden>
             ${monthSections(events)}
@@ -197,6 +197,7 @@ function mount(root, { events, tagsOf, onReturnToDetail }, previous = {}) {
 
   function setView(nextView) {
     view = nextView;
+    gallery.classList.toggle("exhibit-gallery-list", ready && view !== "sphere");
     area.hidden = ready && view !== "sphere";
     months.hidden = !ready || view !== "months";
     topicsPanel.hidden = !ready || view !== "topics";
