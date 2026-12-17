@@ -10,13 +10,14 @@ import { createTray } from "./tray.js";
 import { createFolder } from "./folder.js";
 import { createReview } from "./review.js";
 import { createResults } from "./results.js";
+import { createProductTour } from "./product-tour.js";
 import { aboutMarkup, donateMarkup, pollsMarkup, surveys } from "./reading.js";
 import * as gallery from "../exhibition.js";
 
 export function createSite({ config, data, media, tags, now }) {
   const YEAR = config.year, yearData = data[YEAR];
   const catalog = createEventCatalog(yearData.events, tags);
-  const { events, byCode, rankedTags, tagClass, tagsOf } = catalog;
+  const { events, byCode, eventNumbers, rankedTags, tagClass, tagsOf } = catalog;
   const ballot = createBallot(config, yearData, byCode, now);
   const selection = ballot.state;
   const eventMarkup = createEventMarkup(config.devPreview, media, catalog);
@@ -24,11 +25,11 @@ export function createSite({ config, data, media, tags, now }) {
   const review = createReview({ year: YEAR, pickRange, closed: ballot.closed, state: selection, catalog, eventMarkup, tags });
   const tray = createTray(ballot, byCode);
   let currentPage = "home";
-  let exhibit, exhibitState;
+  let exhibit, exhibitState, tour;
 
   const results = createResults(config, yearData, catalog, selection, () => exhibit?.refreshLayout());
   const { confirmList } = createSubmission({
-    config, ballot, byCode,
+    config, ballot, byCode, eventNumbers,
     onBack: () => exhibit ? openFolder() : $("#dlg").close(),
     onSent() {
       if (!exhibit) return go("result");
@@ -37,10 +38,10 @@ export function createSite({ config, data, media, tags, now }) {
       results.scrollToResult();
     }
   });
-  const openFolder = createFolder(ballot, byCode, confirmList, results.scrollToResult);
+  const openFolder = createFolder(ballot, byCode, eventNumbers, confirmList, results.scrollToResult);
   const detail = createEventDetail({
     data, yearData, devPreview: config.devPreview, ballot, eventMarkup,
-    togglePick, openFolder, getExhibit: () => exhibit
+    openFolder, getExhibit: () => exhibit, eventNumbers
   });
   const { openDetail } = detail;
 
@@ -61,6 +62,8 @@ export function createSite({ config, data, media, tags, now }) {
   const pageFromHash = () => (location.hash.slice(1) || "home").split("?")[0];
   function go(page, params = {}, fromHistory = false) {
     if (exhibit) {
+      tour?.stop();
+      tour = null;
       exhibitState = exhibit.snapshot();
       exhibit.destroy();
       exhibit = null;
@@ -181,40 +184,59 @@ export function createSite({ config, data, media, tags, now }) {
   function pageHome() {
     main(gallery.markup({
       events, tags: rankedTags, year: YEAR, announce: config.announce, pickRange,
-      esc, firstKey, monthLabel: date => monthLabel(date, YEAR), stamp: STAMP, tagsHTML: eventMarkup.tagsHTML, tagClass, tagsOf
+      esc, firstKey, monthLabel: date => monthLabel(date, YEAR), stamp: STAMP, tagsHTML: eventMarkup.tagsHTML, tagClass, tagsOf, eventNumbers
     }));
     exhibit = gallery.mount($("#main"), {
       events, tagsOf,
+      onReady: () => tour?.check(),
       onReturnToDetail: code => openDetail(code, undefined, undefined, { backToAll: true })
     }, exhibitState);
     exhibit.refresh(selection.picks, selection.sent, ballot.editable);
     if (selection.sent) results.render(true);
+    if (ballot.editable) {
+      tour = createProductTour($("#main"), { exhibit, canStart: () => ballot.editable });
+    }
   }
 
   function togglePick(code, source) {
     if (!ballot.editable) return;
+    const wasSelected = selection.picks.includes(code);
     ballot.toggle(code);
     review.updatePick(code);
     if (currentPage === "review") tray.render();
-    exhibit?.refresh(selection.picks, selection.sent, ballot.editable);
-    source?.classList.toggle("is-stamping", selection.picks.includes(code));
+    const selected = selection.picks.includes(code);
+    const addedPick = source && byCode[code] && selected && !wasSelected
+      ? { source, image: gallery.thumb(byCode[code]) } : null;
+    exhibit?.refresh(selection.picks, selection.sent, ballot.editable, addedPick);
+    const id = String(eventNumbers.get(code)).padStart(2, "0");
+    document.querySelectorAll(`#dlg .vote-btn[data-event-id="${id}"]`).forEach(button => {
+      button.setAttribute("aria-pressed", String(selected));
+    });
+    document.dispatchEvent?.(new CustomEvent("vote:change", { detail: { id, selected } }));
   }
 
   function start() {
+    window.addEventListener("storage", event => {
+      if (event.key === ballot.round && !selection.sent && ballot.alreadySent()) location.reload();
+    });
     renderChrome(config, navItems);
     $("#dlgClose").onclick = () => $("#dlg").close();
     $("#dlg").addEventListener("click", event => {
       if (event.target === $("#dlg")) detail.closeOnBackdrop();
     });
     $("#dlg").addEventListener("close", detail.onClose);
+    $("#dlg").addEventListener("close", () => tour?.check());
     $("#submitBtn").onclick = confirmList;
     document.addEventListener("click", navigateOnClick);
     document.addEventListener("click", handleAction);
-    document.addEventListener("animationend", event => {
-      if (event.animationName === "detail-pick-imprint") {
-        event.target.closest("button.is-stamping")?.classList.remove("is-stamping");
+    const codes = new Map(events.map(event => [eventNumbers.get(event.code), event.code]));
+    window.VoteBtn = {
+      isSelected: id => selection.picks.includes(codes.get(Number(id))),
+      set(id, selected) {
+        const code = codes.get(Number(id));
+        if (code && selection.picks.includes(code) !== Boolean(selected)) togglePick(code);
       }
-    });
+    };
     window.addEventListener("popstate", event => {
       const { page, params } = event.state || {};
       go(page || pageFromHash(), params, true);
